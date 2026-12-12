@@ -5,24 +5,21 @@
  * - Slots tab: BookMyShow-style cinema seating matrix showing all floors (including dedicated EV floor) in a single continuous view.
  */
 
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo, lazy, Suspense } from 'react';
 import { MapPin, Clock, ShieldCheck, Car, CheckCircle, AlertCircle, RefreshCw, Info, LayoutGrid, Zap } from 'lucide-react';
-import BookMyShowSlotGrid from './BookMyShowSlotGrid';
 import { useAsync } from '../hooks/useAsync';
+import { fetchWithRetry } from '../utils/apiClient';
 import './MallDetails.css';
 
-// Reusable async function to fetch location via OpenStreetMap Nominatim API
+const BookMyShowSlotGrid = lazy(() => import('./BookMyShowSlotGrid'));
+
+// Reusable async function to fetch location via OpenStreetMap Nominatim API with retry
 const fetchMallGpsLocation = async (mall) => {
   if (!mall || !mall.latitude || !mall.longitude) return null;
   try {
-    const controller = new AbortController();
-    const timeoutId = setTimeout(() => controller.abort(), 2500);
     const url = `https://nominatim.openstreetmap.org/reverse?format=json&lat=${mall.latitude}&lon=${mall.longitude}`;
-    const res = await fetch(url, { signal: controller.signal });
-    clearTimeout(timeoutId);
-    if (!res.ok) return `${mall.area}, ${mall.city}, ${mall.pincode || 'India'}`;
-    const data = await res.json();
-    return data.display_name || `${mall.area}, ${mall.city}, ${mall.pincode || 'India'}`;
+    const data = await fetchWithRetry(url, { timeout: 2500 }, { retries: 2, backoffMs: 300 });
+    return data?.display_name || `${mall.area}, ${mall.city}, ${mall.pincode || 'India'}`;
   } catch {
     return `${mall.area}, ${mall.city}, ${mall.pincode || 'India'}`;
   }
@@ -48,17 +45,22 @@ export default function MallDetails({
     }
   }, [selectedMall?.id]);
 
-  // Dynamically calculate slot counters across all floors (including EV Floor)
-  const totalSlots = selectedMall.totalSlots || 0;
-  let totalBooked = 0;
-  let totalAvailable = 0;
-
-  selectedMall.floors.forEach((floor) => {
-    floor.slots.forEach((slot) => {
-      if (slot.status === 'booked') totalBooked++;
-      else totalAvailable++;
+  // Dynamically calculate slot counters across all floors (memoized)
+  const { totalSlots, totalBooked, totalAvailable } = useMemo(() => {
+    let booked = 0;
+    let available = 0;
+    selectedMall.floors.forEach((floor) => {
+      floor.slots.forEach((slot) => {
+        if (slot.status === 'booked') booked++;
+        else available++;
+      });
     });
-  });
+    return {
+      totalSlots: selectedMall.totalSlots || 0,
+      totalBooked: booked,
+      totalAvailable: available
+    };
+  }, [selectedMall]);
 
   return (
     <section className="mall-details-section section-spacer animate-fade-in" id="mall-section">
@@ -123,14 +125,23 @@ export default function MallDetails({
             </div>
           </div>
 
-          {/* BookMyShow Single View Matrix */}
-          <BookMyShowSlotGrid
-            mall={selectedMall}
-            selectedSlot={selectedSlot}
-            onSelectSlot={onSelectSlot}
-            currentUser={currentUser}
-            activeTicket={activeTicket}
-          />
+          {/* Lazy-loaded BookMyShow Single View Matrix */}
+          <Suspense
+            fallback={
+              <div className="bms-lazy-fallback" style={{ padding: '2.5rem', textAlign: 'center', color: '#64748b' }}>
+                <RefreshCw size={22} className="spin" style={{ marginBottom: '0.5rem' }} />
+                <div>Loading Live Parking Map...</div>
+              </div>
+            }
+          >
+            <BookMyShowSlotGrid
+              mall={selectedMall}
+              selectedSlot={selectedSlot}
+              onSelectSlot={onSelectSlot}
+              currentUser={currentUser}
+              activeTicket={activeTicket}
+            />
+          </Suspense>
 
         </div>
       )}
