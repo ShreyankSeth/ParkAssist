@@ -215,21 +215,21 @@ app.post('/api/payments/webhook', (req, res) => {
   return res.json({ received: true });
 });
 
-// Test-Mode / Merchant Verification trigger (marks a pending order PAID so frontend auto-generates pass)
+// Test-Mode / Merchant Verification trigger (marks any orderId PAID so frontend auto-generates pass)
 app.post('/api/payments/confirm/:orderId', (req, res) => {
   const { orderId } = req.params;
-  const order = orders.get(orderId);
+  const existing = orders.get(orderId) || { orderId };
 
-  if (!order) {
-    return res.status(404).json({ error: 'Order not found' });
-  }
+  const updated = {
+    ...existing,
+    orderId,
+    status: 'PAID',
+    paymentId: req.body?.paymentId || `pay_qr_${Math.floor(100000 + Math.random() * 900000)}`,
+    paidAt: Date.now()
+  };
+  orders.set(orderId, updated);
 
-  order.status = 'PAID';
-  order.paymentId = req.body?.paymentId || `pay_qr_${Math.floor(100000 + Math.random() * 900000)}`;
-  order.paidAt = Date.now();
-  orders.set(orderId, order);
-
-  return res.json(order);
+  return res.json(updated);
 });
 
 // 1-Click Merchant Confirmation for the latest pending order (works directly in browser or PowerShell)
