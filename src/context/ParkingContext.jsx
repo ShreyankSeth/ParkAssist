@@ -136,6 +136,55 @@ export const ParkingProvider = ({ children }) => {
     localStorage.removeItem('parkassist_active_ticket');
   };
 
+  // CRUD (Update): Extend active parking ticket duration & fare
+  const extendActiveTicket = (extraMinutes = 30, extraFare = 40) => {
+    if (!activeTicket) return null;
+    const baseEnd = activeTicket.endTimestamp || activeTicket.expiryTimestamp || Date.now();
+    const newEnd = baseEnd + extraMinutes * 60 * 1000;
+    const updatedTicket = {
+      ...activeTicket,
+      durationMins: (activeTicket.durationMins || 30) + extraMinutes,
+      totalFare: (activeTicket.totalFare || 0) + extraFare,
+      endTimestamp: newEnd,
+      expiryTimestamp: newEnd
+    };
+    setActiveTicket(updatedTicket);
+    localStorage.setItem('parkassist_active_ticket', JSON.stringify(updatedTicket));
+    return updatedTicket;
+  };
+
+  // CRUD (Delete): Cancel active booking and release the slot back to available
+  const cancelActiveBooking = () => {
+    if (!activeTicket) return null;
+    const { mallId, slotId, ticketId } = activeTicket;
+
+    const updatedMap = { ...bookedSlotsMap };
+    delete updatedMap[`${mallId}_${slotId}`];
+    setBookedSlotsMap(updatedMap);
+    localStorage.setItem('parkassist_booked_slots', JSON.stringify(updatedMap));
+
+    setMalls((prevMalls) =>
+      prevMalls.map((m) => {
+        if (m.id !== mallId) return m;
+        return {
+          ...m,
+          floors: m.floors.map((f) => ({
+            ...f,
+            slots: f.slots.map((s) => (s.id === slotId ? { ...s, status: 'available' } : s)),
+            rows: f.rows.map((row) => ({
+              ...row,
+              leftBay: row.leftBay.map((s) => (s.id === slotId ? { ...s, status: 'available' } : s)),
+              rightBay: row.rightBay.map((s) => (s.id === slotId ? { ...s, status: 'available' } : s))
+            }))
+          }))
+        };
+      })
+    );
+
+    clearActiveTicket();
+    return ticketId;
+  };
+
   const value = {
     malls,
     selectedMall,
@@ -143,6 +192,8 @@ export const ParkingProvider = ({ children }) => {
     activeTicket,
     bookSlot,
     clearActiveTicket,
+    extendActiveTicket,
+    cancelActiveBooking,
     bookedSlotsMap
   };
 

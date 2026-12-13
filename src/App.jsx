@@ -10,27 +10,32 @@
  *  6. BookMyShow Single-View Parking Matrix with dedicated EV Floor.
  */
 
-import React, { useState } from 'react';
+import React, { useState, useCallback, lazy, Suspense } from 'react';
 import Navbar from './components/Navbar';
-import AuthModal from './components/AuthModal';
 import HeroSearch from './components/HeroSearch';
 import HowItWorks from './components/HowItWorks';
 import MallDetails from './components/MallDetails';
-import SlotBookingModal from './components/SlotBookingModal';
-import PaymentModal from './components/PaymentModal';
 import ActiveTimerPass from './components/ActiveTimerPass';
-import UserDashboard from './components/UserDashboard';
+import ToastContainer from './components/common/ToastContainer';
 import { AuthProvider, useAuth } from './context/AuthContext';
 import { ParkingProvider, useParking } from './context/ParkingContext';
 import { CartProvider } from './context/CartContext';
+import { ToastProvider, useToast } from './context/ToastContext';
 import { useParkingStore } from './store/useParkingStore';
 import { Car, AlertCircle, X } from 'lucide-react';
 import { ErrorBoundary } from './components/common/ErrorBoundary';
 import './App.css';
 
+// Lazy-loaded interactive modals (Code Splitting on Slot Selection & Navigation)
+const AuthModal = lazy(() => import('./components/AuthModal'));
+const SlotBookingModal = lazy(() => import('./components/SlotBookingModal'));
+const PaymentModal = lazy(() => import('./components/PaymentModal'));
+const UserDashboard = lazy(() => import('./components/UserDashboard'));
+
 function MainParkAssistApp() {
   const { currentUser, setCurrentUser, logoutUser } = useAuth();
   const { malls, selectedMall, selectMall, activeTicket, bookSlot, clearActiveTicket } = useParking();
+  const { showToast } = useToast();
   const addBookingToHistory = useParkingStore((state) => state.addBookingToHistory);
 
   // Active floor index for overview tab (if needed)
@@ -166,35 +171,43 @@ function MainParkAssistApp() {
         </div>
       </footer>
 
-      {/* MODALS */}
-      <AuthModal 
-        isOpen={isAuthModalOpen}
-        onClose={() => setIsAuthModalOpen(false)}
-        onAuthSuccess={(user) => setCurrentUser(user)}
-        authPromptMsg={authPromptMsg}
-      />
+      {/* LAZY-LOADED MODALS (Code Splitting) */}
+      <Suspense fallback={null}>
+        <AuthModal 
+          isOpen={isAuthModalOpen}
+          onClose={() => setIsAuthModalOpen(false)}
+          onAuthSuccess={(user) => {
+            setCurrentUser(user);
+            showToast(`Welcome, ${user.name}!`, 'success');
+          }}
+          authPromptMsg={authPromptMsg}
+        />
 
-      <SlotBookingModal 
-        isOpen={isBookingModalOpen}
-        onClose={() => setIsBookingModalOpen(false)}
-        slot={selectedSlot}
-        mall={selectedMall}
-        currentUser={currentUser}
-        onProceedToPayment={handleProceedToPayment}
-      />
+        <SlotBookingModal 
+          isOpen={isBookingModalOpen}
+          onClose={() => setIsBookingModalOpen(false)}
+          slot={selectedSlot}
+          mall={selectedMall}
+          currentUser={currentUser}
+          onProceedToPayment={handleProceedToPayment}
+        />
 
-      <PaymentModal 
-        isOpen={isPaymentModalOpen}
-        onClose={() => setIsPaymentModalOpen(false)}
-        bookingDetails={pendingBookingDetails}
-        onPaymentSuccess={handlePaymentSuccess}
-      />
+        <PaymentModal 
+          isOpen={isPaymentModalOpen}
+          onClose={() => setIsPaymentModalOpen(false)}
+          bookingDetails={pendingBookingDetails}
+          onPaymentSuccess={handlePaymentSuccess}
+          currentUser={currentUser}
+        />
 
-      {/* Live User Parking Dashboard & History */}
-      <UserDashboard 
-        isOpen={isDashboardModalOpen}
-        onClose={() => setIsDashboardModalOpen(false)}
-      />
+        <UserDashboard 
+          isOpen={isDashboardModalOpen}
+          onClose={() => setIsDashboardModalOpen(false)}
+        />
+      </Suspense>
+
+      {/* Global Toast Notification Stack */}
+      <ToastContainer />
 
     </div>
   );
@@ -203,13 +216,15 @@ function MainParkAssistApp() {
 export default function App() {
   return (
     <ErrorBoundary>
-      <AuthProvider>
-        <ParkingProvider>
-          <CartProvider>
-            <MainParkAssistApp />
-          </CartProvider>
-        </ParkingProvider>
-      </AuthProvider>
+      <ToastProvider>
+        <AuthProvider>
+          <ParkingProvider>
+            <CartProvider>
+              <MainParkAssistApp />
+            </CartProvider>
+          </ParkingProvider>
+        </AuthProvider>
+      </ToastProvider>
     </ErrorBoundary>
   );
 }

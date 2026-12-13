@@ -5,23 +5,29 @@
  * Automatically scrolls window down to #mall-section upon searching or selecting a mall.
  */
 
-import React, { useState, useRef, useEffect } from 'react';
+import React, { useState, useRef, useEffect, useMemo } from 'react';
 import { Search, MapPin, Building2, ChevronRight, CheckCircle2 } from 'lucide-react';
+import { useDebounce } from '../hooks/useDebounce';
 import './HeroSearch.css';
 
 export default function HeroSearch({ malls, selectedMall, onSelectMall }) {
   // Search query input state
   const [query, setQuery] = useState('');
+  const debouncedQuery = useDebounce(query, 250);
   // Autocomplete dropdown toggle
   const [showDropdown, setShowDropdown] = useState(false);
   const searchRef = useRef(null);
 
-  // Filter mall recommendations based on user search input
-  const filteredMalls = malls.filter(mall =>
-    mall.name.toLowerCase().includes(query.toLowerCase()) ||
-    mall.city.toLowerCase().includes(query.toLowerCase()) ||
-    mall.area.toLowerCase().includes(query.toLowerCase())
-  );
+  // Filter mall recommendations based on debounced user search input
+  const filteredMalls = useMemo(() => {
+    const term = debouncedQuery.trim().toLowerCase();
+    if (!term) return malls;
+    return malls.filter(mall =>
+      mall.name.toLowerCase().includes(term) ||
+      mall.city.toLowerCase().includes(term) ||
+      mall.area.toLowerCase().includes(term)
+    );
+  }, [malls, debouncedQuery]);
 
   // Close dropdown on outside click
   useEffect(() => {
