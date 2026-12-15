@@ -10,8 +10,10 @@ function buildUpiUri({ upiId, payeeName, amount, slotId }) {
 }
 
 export default async function handler(req, res) {
-  const urlPath = (req.url || '').split('?')[0];
-  const segments = urlPath.replace(/^\/api\/payments\/?/, '').split('/').filter(Boolean);
+  const rawPath = req.query?.path
+    ? String(req.query.path)
+    : (req.url || '').split('?')[0].replace(/^\/api\/payments\/?/, '');
+  const segments = rawPath.split('/').filter(Boolean);
   const action = segments[0] || '';
   const paramId = segments[1] || req.query?.orderId || '';
 
